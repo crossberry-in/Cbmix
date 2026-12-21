@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v5.0.0
+      - uses: pnpm/action-setup@v6.1.1
         with:
           dest: ${{ runner.temp }}/cbmix-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
 
