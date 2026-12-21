@@ -14,6 +14,16 @@ pnpm start:web
 
 The web UI starts at `http://127.0.0.1:3080` by default. You can select and configure a provider in the Models settings after it opens.
 
+## Install on Linux
+
+Linux x86_64 users can install the latest stable AppImage without `sudo`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/crossberry-in/Cbmix/main/install.sh | bash
+```
+
+The installer asks before making changes, verifies the release SHA-256 checksum, and installs under `~/.local`. To install a specific release (including a prerelease), use `./install.sh --tag cbmix-vVERSION` after downloading the script. Releases are built by GitHub Actions from matching `cbmix-v*` version tags.
+
 ## Upstream and licenses
 
 Cbmix is a rebrand/fork of DeepSeek Harness. Upstream source and third-party notices are retained; see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

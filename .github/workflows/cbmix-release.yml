@@ -1,0 +1,88 @@
+name: Cbmix release
+
+on:
+  push:
+    tags:
+      - 'cbmix-v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cbmix-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DSH_TELEMETRY_DISABLED: '1'
+
+jobs:
+  linux-appimage:
+    name: Build and publish Linux x64 AppImage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/cbmix-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+          package-manager-cache: false
+
+      - name: Validate release tag
+        id: version
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          expected="cbmix-v$version"
+          if [[ "$GITHUB_REF_NAME" != "$expected" ]]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' must match the repository version '$expected'."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build unsigned Linux x64 AppImage
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          pnpm --filter @deepseek-ai/dsh-desktop run package:linux:x64:local --
+          --build-version "$VERSION"
+
+      - name: Stage release asset and checksum
+        shell: bash
+        run: |
+          shopt -s nullglob
+          images=(apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*.AppImage)
+          if (( ${#images[@]} != 1 )); then
+            echo "::error::Expected exactly one AppImage, found ${#images[@]}"
+            printf '%s\n' "${images[@]}"
+            exit 1
+          fi
+          mkdir -p dist/cbmix-release
+          cp "${images[0]}" dist/cbmix-release/cbmix-linux-x86_64.AppImage
+          chmod 755 dist/cbmix-release/cbmix-linux-x86_64.AppImage
+          (cd dist/cbmix-release && sha256sum cbmix-linux-x86_64.AppImage > checksums.txt)
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          release_args=(--verify-tag --generate-notes --title "Cbmix $VERSION")
+          if [[ "$VERSION" == *-* ]]; then
+            release_args+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/cbmix-release/cbmix-linux-x86_64.AppImage" \
+            "dist/cbmix-release/checksums.txt" \
+            "${release_args[@]}"
