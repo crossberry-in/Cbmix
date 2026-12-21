@@ -322,7 +322,7 @@
     "tsc-compat": "link:./scripts/tsc-compat",
     "tsdown": "^0.23.7",
     "tsrs": "7.1.0-beta.tsrs5",
-    "tsx": "^4.23.13",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript7": "npm:typescript@7.1.0-beta",
     "vite": "8.2.2",
