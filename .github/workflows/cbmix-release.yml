@@ -107,7 +107,7 @@ jobs:
         shell: pwsh
         run: |
           $version = $env:VERSION -replace '^cbmix-v', ''
-          pnpm run package:desktop:win:x64:unsigned --build-version $version
+          pnpm --filter @deepseek-ai/dsh-desktop run package:win:x64:unsigned -- --build-version $version
           exit $LASTEXITCODE
 
       - name: Stage installer asset
