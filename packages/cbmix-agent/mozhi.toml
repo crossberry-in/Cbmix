@@ -1,0 +1,8 @@
+[package]
+name = "cbmix-agent"
+version = "1.0.0"
+description = "Agent-side Mozhi helpers for Cbmix: session log parsing, todo state, usage math and the provider catalog"
+main = "src/main.mz"
+type = "library"
+
+[dependencies]

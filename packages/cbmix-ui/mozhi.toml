@@ -1,0 +1,8 @@
+[package]
+name = "cbmix-ui"
+version = "1.0.0"
+description = "UI-side Mozhi helpers for Cbmix: the red/white/black theme tokens, SSE event kinds and contrast math"
+main = "src/main.mz"
+type = "library"
+
+[dependencies]

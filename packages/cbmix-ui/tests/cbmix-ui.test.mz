@@ -1,0 +1,24 @@
+# cbmix-ui tests — run with: mozhi test
+import cbmix_ui
+import json
+
+let t = json.parse(cbmix_ui.tokens())
+assert_eq(t["light"]["accent"], "#d81e2c", "light accent is brand red")
+assert_eq(t["dark"]["bg"], "#0d0d0d", "dark bg is near-black")
+assert_eq(t["meta"]["palette"], "red-white-black", "palette declared")
+assert_eq(cbmix_ui.tokens_obj()["light"]["bg"], "#ffffff", "white bg token")
+
+let vars = cbmix_ui.css_vars("dark")
+assert_eq(slice(vars, 0, 10), "--accent: ", "css vars start with accent")
+assert_eq(vars.contains("#ff3341"), true, "dark accent present in vars")
+
+assert_eq(cbmix_ui.event_kinds()[0], "user", "event kinds match the server")
+assert_eq(cbmix_ui.event_kinds().len(), 22, "22 SSE kinds")
+assert_eq(cbmix_ui.mutating_tools().len() >= 5, true, "mutating tools listed")
+
+assert_eq(cbmix_ui.contrast("#ffffff"), "#000", "white gets black text")
+assert_eq(cbmix_ui.contrast("#121212"), "#fff", "black gets white text")
+assert_eq(cbmix_ui.contrast("#d81e2c"), "#fff", "brand red gets white text")
+assert_eq(cbmix_ui.status_color("error"), "#c01824", "error uses danger red")
+assert_eq(cbmix_ui.status_color("tool:read"), "#d81e2c", "tool status uses accent")
+assert_eq(cbmix_ui.tokens_for("dark")["accent"], "#ff3341", "dark accent token")

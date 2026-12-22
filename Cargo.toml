@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/cbmix-core",
+    "crates/cbmix-server",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/crossberry-in/Cbmix"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time", "fs", "net", "signal"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream", "gzip", "charset"] }
+futures-util = "0.3"
+axum = { version = "0.8", default-features = false, features = ["json", "query", "tokio", "http1", "matched-path", "original-uri"] }
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+strip = true

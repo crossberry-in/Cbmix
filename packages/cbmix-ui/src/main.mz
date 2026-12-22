@@ -1,0 +1,135 @@
+# cbmix-ui — UI-side Mozhi helpers for the Cbmix web UI.
+#
+# Published on the mozhi-cb registry (https://mzlib.vercel.app).
+# The Cbmix server executes this package at runtime (`tokens()` via the Mozhi
+# interpreter) and serves the result on /api/pkg/cbmix-ui/tokens; the web UI
+# injects the values as CSS custom properties at boot, falling back to the
+# built-in red/white/black palette when the interpreter is absent.
+
+import json
+
+/* ----------------------------- theme tokens ------------------------------- */
+
+# The Cbmix palette: red / white / black.
+let TOKENS = {
+    "light": {
+        "accent": "#d81e2c",
+        "accent_hover": "#b3151f",
+        "accent_soft": "#fdeef0",
+        "bg": "#ffffff",
+        "bg_soft": "#fafafa",
+        "bg_panel": "#f4f4f4",
+        "text": "#121212",
+        "text_muted": "#6b6b6b",
+        "border": "#e5e5e5",
+        "danger": "#c01824",
+        "ok": "#1a7f37",
+        "warn": "#b26a00",
+    },
+    "dark": {
+        "accent": "#ff3341",
+        "accent_hover": "#ff6672",
+        "accent_soft": "#2a1417",
+        "bg": "#0d0d0d",
+        "bg_soft": "#121212",
+        "bg_panel": "#1a1a1a",
+        "text": "#f6f6f6",
+        "text_muted": "#9a9a9a",
+        "border": "#2c2c2c",
+        "danger": "#ff6672",
+        "ok": "#4ade80",
+        "warn": "#ffb3b9",
+    },
+    "meta": {"name": "cbmix-ui", "version": "1.0.0", "palette": "red-white-black"},
+}
+
+# Full token set as a JSON string (what /api/pkg/cbmix-ui/tokens returns).
+pub fn tokens() {
+    return json.stringify(TOKENS)
+}
+
+pub fn tokens_obj() {
+    return TOKENS
+}
+
+pub fn tokens_for(theme) {
+    if theme == "dark" {
+        return TOKENS["dark"]
+    }
+    return TOKENS["light"]
+}
+
+# "accent: #...; bg: #...; ..." pairs ready for CSS variable injection.
+pub fn css_vars(theme) {
+    let t = tokens_for(theme)
+    let out = ""
+    for k in t.keys() {
+        out = out + "--" + k + ": " + t[k] + "; "
+    }
+    return out.trim()
+}
+
+/* ---------------------------- SSE event kinds ------------------------------ */
+
+# The event kinds the UI stream subscribes to (must match the Rust server).
+pub fn event_kinds() {
+    return [
+        "user", "assistant", "reasoning", "tool_call", "tool_result", "todo",
+        "title", "model", "approval_request", "approval_response", "question",
+        "answer", "plan", "plan_decision", "error", "usage", "deliverable",
+        "status", "delta", "reasoning_delta", "stopped", "system",
+    ]
+}
+
+# Tool names that get the red accent in the UI timeline.
+pub fn mutating_tools() {
+    return ["bash", "pwsh", "write", "edit", "apply_patch", "mozhi_run", "subagent"]
+}
+
+/* ------------------------------ contrast math ------------------------------ */
+
+fn digit_value(c) {
+    let digits = "0123456789abcdef"
+    let i = 0
+    while i < digits.len() {
+        if digits[i] == c.lower() {
+            return i
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+fn channel_value(hex, i) {
+    let pair = slice(hex, 1 + i * 2, 3 + i * 2)
+    return digit_value(pair[0]) * 16 + digit_value(pair[1])
+}
+
+# WCAG-ish perceived luminance -> pick black or white text.
+pub fn contrast(hex) {
+    if hex.starts_with("#") != true {
+        return "#000"
+    }
+    let r = channel_value(hex, 0)
+    let g = channel_value(hex, 1)
+    let b = channel_value(hex, 2)
+    let lum = 0.299 * r + 0.587 * g + 0.114 * b
+    if lum > 150 {
+        return "#000"
+    }
+    return "#fff"
+}
+
+# Accent color for a session status chip.
+pub fn status_color(state) {
+    if slice(state, 0, 5) == "tool:" or state == "running" {
+        return TOKENS["light"]["accent"]
+    }
+    if state == "error" {
+        return TOKENS["light"]["danger"]
+    }
+    if state == "idle" {
+        return TOKENS["light"]["ok"]
+    }
+    return TOKENS["light"]["text_muted"]
+}

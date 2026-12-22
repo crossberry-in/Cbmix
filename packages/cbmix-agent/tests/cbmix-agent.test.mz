@@ -1,0 +1,22 @@
+# cbmix-agent tests — run with: mozhi test
+import cbmix_agent
+
+assert_eq(cbmix_agent.providers().len() >= 6, true, "catalog has the main providers")
+assert_eq(cbmix_agent.provider("deepseek")["signup_only"], true, "deepseek is signup-only")
+assert_eq(slice(cbmix_agent.signup_url("openai"), 0, 8), "https://", "signup url is https")
+assert_eq(cbmix_agent.provider("nope") == null, true, "unknown provider is null")
+assert_eq(cbmix_agent.signup_only("deepseek"), true, "signup_only accessor")
+
+let log = "{\"kind\":\"header\",\"id\":\"s1\"}\n{\"id\":\"e1\",\"kind\":\"user\",\"text\":\"hi\"}\n{\"id\":\"e2\",\"kind\":\"todo\",\"items\":[{\"content\":\"a\",\"status\":\"pending\"},{\"content\":\"b\",\"status\":\"completed\"}]}\n{broken}\n{\"id\":\"e3\",\"kind\":\"usage\",\"input_tokens\":10,\"output_tokens\":5}\n{\"id\":\"e4\",\"kind\":\"assistant\",\"text\":\"done\"}\n"
+let s = cbmix_agent.parse_session(log)
+assert_eq(s["events"].len(), 4, "corrupt lines skipped")
+assert_eq(cbmix_agent.todos(s["events"]).len(), 2, "todos parsed")
+assert_eq(cbmix_agent.open_todos(s["events"]).len(), 1, "one open todo")
+assert_eq(cbmix_agent.usage(s["events"])["input_tokens"], 10, "usage input summed")
+assert_eq(cbmix_agent.usage(s["events"])["output_tokens"], 5, "usage output summed")
+assert_eq(cbmix_agent.session_summary(log)["turns"], 1, "one user turn")
+assert_eq(cbmix_agent.session_summary(log)["title"], "(untitled)", "title fallback")
+
+let tc = [{"id": "c1", "kind": "tool_call", "name": "read"}, {"id": "c1", "kind": "tool_result", "call_id": "c1", "ok": true}]
+assert_eq(cbmix_agent.tool_timeline(tc)[0], "read [ok]", "tool timeline ok status")
+assert_eq(cbmix_agent.estimate_tokens("abcdef"), 2, "estimate 6 chars -> 2 tokens")

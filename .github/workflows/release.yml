@@ -1,0 +1,130 @@
+name: Release
+
+# Build release binaries for every supported platform and attach them to a
+# GitHub Release when a tag (vX.Y.Z) is pushed.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            ext: .tar.gz
+          - platform: linux-aarch64
+            os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            ext: .tar.gz
+          - platform: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            ext: .tar.gz
+          - platform: macos-x86_64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            ext: .tar.gz
+          - platform: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: .zip
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cross toolchain (linux-aarch64)
+        if: matrix.platform == 'linux-aarch64'
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: Build
+        run: cargo build --release --target ${{ matrix.target }}
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu
+
+      - name: Package (unix)
+        if: runner.os != 'Windows'
+        run: |
+          DIR="cbmix-${GITHUB_REF_NAME}-${{ matrix.platform }}"
+          mkdir -p "$DIR"
+          cp "target/${{ matrix.target }}/release/cbmix" "$DIR/"
+          cp README.md "$DIR/"
+          cp LICENSE "$DIR/" 2>/dev/null || true
+          tar -czf "cbmix-${GITHUB_REF_NAME}-${{ matrix.platform }}.tar.gz" "$DIR"
+          shasum -a 256 "cbmix-${GITHUB_REF_NAME}-${{ matrix.platform }}.tar.gz" >> sha256.txt
+
+      - name: Package (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $dir = "cbmix-$tag-${{ matrix.platform }}"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/cbmix.exe" $dir
+          Copy-Item README.md $dir
+          Compress-Archive -Path $dir -DestinationPath "cbmix-$tag-${{ matrix.platform }}.zip"
+          (Get-FileHash "cbmix-$tag-${{ matrix.platform }}.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  cbmix-$tag-${{ matrix.platform }}.zip" }) | Out-File -Append -Encoding ascii sha256.txt
+
+      - name: Collect artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: |
+            cbmix-*${{ matrix.ext }}
+            sha256.txt
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Merge checksums
+        run: |
+          cd dist
+          cat sha256.txt 2>/dev/null | sort -u > checksums-sha256.txt || true
+          rm -f sha256.txt
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: cbmix ${{ github.ref_name }}
+          body: |
+            Cbmix — provider-flexible AI agent workspace (Rust + Mozhi).
+
+            Install (any platform):
+            ```
+            curl -fsSL https://raw.githubusercontent.com/crossberry-in/Cbmix/main/install.sh | sh
+            ```
+
+            Assets: `cbmix-<tag>-<platform>.tar.gz|.zip` + `checksums-sha256.txt`.
+            Platforms: linux-x86_64, linux-aarch64, macos-arm64, macos-x86_64, windows-x86_64.
+          draft: false
+          prerelease: false
+          files: |
+            dist/*
