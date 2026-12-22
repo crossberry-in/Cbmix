@@ -35,12 +35,12 @@ jobs:
             output-glob: apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*.AppImage
             asset: cbmix-linux-x86_64.AppImage
           - target: mac-arm64
-            runner: macos-15-xlarge
+            runner: macos-latest
             script: package:mac:arm64:unsigned
             output-glob: apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts/*.dmg
             asset: cbmix-macos-arm64.dmg
           - target: mac-x64
-            runner: macos-15-large
+            runner: macos-15-intel
             script: package:mac:x64:unsigned
             output-glob: apps/desktop/.desktop-build/targets/mac-x64/unsigned-artifacts/*.dmg
             asset: cbmix-macos-x86_64.dmg
@@ -90,7 +90,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build native desktop installer
+      - name: Build Linux or macOS native desktop installer
+        if: matrix.target != 'win-x64'
         env:
           VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
           PACKAGE_SCRIPT: ${{ matrix.script }}
@@ -98,6 +99,16 @@ jobs:
         run: |
           VERSION="${VERSION#cbmix-v}"
           pnpm --filter @deepseek-ai/dsh-desktop run "$PACKAGE_SCRIPT" -- --build-version "$VERSION"
+
+      - name: Build Windows native desktop installer
+        if: matrix.target == 'win-x64'
+        env:
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
+        shell: pwsh
+        run: |
+          $version = $env:VERSION -replace '^cbmix-v', ''
+          pnpm run package:desktop:win:x64:unsigned --build-version $version
+          exit $LASTEXITCODE
 
       - name: Stage installer asset
         env:
