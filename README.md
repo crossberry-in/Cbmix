@@ -16,20 +16,26 @@ The web UI starts at `http://127.0.0.1:3080` by default. You can select and conf
 
 ## Install
 
-On Linux x86_64 desktops, the installer uses the native AppImage. On Android/Termux, Linux ARM, macOS, and other systems without a matching native release asset, it installs the browser Web UI from source instead. Source mode requires Node.js `^24.22.3` or `>=26.13.1`, npm, internet access, and enough memory/storage to build the workspace; it is not the Electron desktop app, and platform-specific native dependencies may limit some systems.
+Native desktop releases are built for Linux x86_64 (AppImage), macOS arm64/x86_64 (DMG), and Windows x86_64 (EXE). These Electron packages bundle their Node runtime, so they do **not** require a separate Node.js installation. The packages are unsigned: macOS may require right-click → Open on first launch, and Windows SmartScreen may show a warning. The installer script supports Linux and macOS; Windows users can download and run the EXE from the [GitHub Releases](https://github.com/crossberry-in/Cbmix/releases) page.
 
-For Termux, install Node.js first, then run the installer:
+Linux and macOS users can run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/crossberry-in/Cbmix/main/install.sh | bash
+```
+
+The installer asks before making changes, chooses the native package for the current desktop, and verifies its SHA-256 checksum. It prefers the latest stable release, falling back to the newest published prerelease when there is no stable release.
+
+Android/Termux does not have a Cbmix native desktop package yet. It can run the browser Web UI from source, but this path requires a compatible Node.js `^24.22.3` or `>=26.13.1`, npm, internet access, and enough memory/storage to build the workspace. Platform-native dependencies may still limit Termux. To use it:
 
 ```sh
 pkg update && pkg install nodejs-lts
-node --version
+node --version # must meet the version requirement above
 curl -fsSL https://raw.githubusercontent.com/crossberry-in/Cbmix/main/install.sh | bash
 cbmix-web --no-open
 ```
 
-Open `http://127.0.0.1:3080` in the device browser. Web mode uses the latest stable release when available and falls back to the newest published prerelease if there is no stable release yet. To pin a version, pass a release tag to a downloaded script, for example `./install.sh --mode web --tag cbmix-vVERSION`.
-
-The installer asks before making changes. Linux AppImage downloads are SHA-256 verified and installed without `sudo`; source installs compile from the selected GitHub release tag. Releases are built by GitHub Actions from matching `cbmix-v*` version tags. The native desktop build currently targets Linux x86_64; other desktop binaries are not implied by source/Web mode.
+Then open `http://127.0.0.1:3080` in the device browser. To pin a release, pass a tag to a downloaded script, for example `./install.sh --mode web --tag cbmix-vVERSION`. GitHub Actions builds the desktop packages on matching `cbmix-v*` release tags.
 
 ## Upstream and licenses
 

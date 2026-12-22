@@ -16,20 +16,26 @@ Web 界面默认在 `http://127.0.0.1:3080` 启动。界面打开后，可在“
 
 ## 安装
 
-Linux x86_64 桌面版使用原生 AppImage。在 Android/Termux、Linux ARM、macOS 及没有匹配原生安装包的平台上，安装脚本会改为从源码安装浏览器版 Web UI。源码模式需要 Node.js `^24.22.3` 或 `>=26.13.1`、npm、网络连接，以及足够的内存和存储空间来构建工作区；它不是 Electron 桌面应用，某些平台可能受原生依赖限制。
+原生桌面版发布目标：Linux x86_64（AppImage）、macOS arm64/x86_64（DMG）和 Windows x86_64（EXE）。Electron 安装包内含 Node 运行时，因此**无需另外安装 Node.js**。这些安装包未签名：macOS 首次启动可能需要右键选择“打开”，Windows SmartScreen 可能显示警告。安装脚本支持 Linux 和 macOS；Windows 用户可从 [GitHub Releases](https://github.com/crossberry-in/Cbmix/releases) 下载并运行 EXE。
 
-Termux 用户先安装 Node.js，再运行安装脚本：
+Linux 和 macOS 用户可运行：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/crossberry-in/Cbmix/main/install.sh | bash
+```
+
+安装脚本会先征求确认，为当前桌面选择原生安装包并验证 SHA-256。它优先选择最新稳定版；若尚无稳定版，则回退到最新已发布的预发布版。
+
+Android/Termux 暂无 Cbmix 原生桌面安装包。可从源码运行浏览器版 Web UI，但需要兼容的 Node.js `^24.22.3` 或 `>=26.13.1`、npm、网络连接，以及足够的内存和存储空间。Termux 也可能受平台原生依赖限制：
 
 ```sh
 pkg update && pkg install nodejs-lts
-node --version
+node --version # 需符合上述版本要求
 curl -fsSL https://raw.githubusercontent.com/crossberry-in/Cbmix/main/install.sh | bash
 cbmix-web --no-open
 ```
 
-然后在设备浏览器中打开 `http://127.0.0.1:3080`。Web 模式优先使用最新稳定版；若尚无稳定版，则回退到最新已发布的预发布版。如需固定版本（包括预发布版），下载脚本后运行，例如 `./install.sh --mode web --tag cbmix-v版本号`。
-
-安装脚本会先征求确认。Linux AppImage 下载会先校验 SHA-256，并且无需 `sudo`；源码安装则从所选 GitHub release tag 编译。GitHub Actions 会在推送匹配 `cbmix-v*` 的版本 tag 后构建 release。目前原生桌面构建仅面向 Linux x86_64；Web 源码模式不代表其他系统已有原生桌面安装包。
+然后在设备浏览器打开 `http://127.0.0.1:3080`。如需固定版本，可将 release tag 传给已下载的脚本，例如 `./install.sh --mode web --tag cbmix-v版本号`。推送匹配 `cbmix-v*` 的 release tag 后，GitHub Actions 会构建桌面安装包。
 
 ## 上游与许可证
 

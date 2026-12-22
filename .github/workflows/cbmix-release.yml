@@ -4,25 +4,57 @@ on:
   push:
     tags:
       - 'cbmix-v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing cbmix-v* tag to build or add platform assets to
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: cbmix-release-${{ github.ref }}
+  group: cbmix-release-${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref }}
   cancel-in-progress: false
 
 env:
   DSH_TELEMETRY_DISABLED: '1'
+  CBMIX_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
 
 jobs:
-  linux-appimage:
-    name: Build and publish Linux x64 AppImage
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
+  package:
+    name: Package ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            runner: ubuntu-24.04
+            script: package:linux:x64:local
+            output-glob: apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*.AppImage
+            asset: cbmix-linux-x86_64.AppImage
+          - target: mac-arm64
+            runner: macos-15-xlarge
+            script: package:mac:arm64:unsigned
+            output-glob: apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts/*.dmg
+            asset: cbmix-macos-arm64.dmg
+          - target: mac-x64
+            runner: macos-15-large
+            script: package:mac:x64:unsigned
+            output-glob: apps/desktop/.desktop-build/targets/mac-x64/unsigned-artifacts/*.dmg
+            asset: cbmix-macos-x86_64.dmg
+          - target: win-x64
+            runner: windows-2025
+            script: package:win:x64:unsigned
+            output-glob: apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/*.exe
+            asset: cbmix-windows-x86_64.exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ env.CBMIX_RELEASE_TAG }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -35,54 +67,98 @@ jobs:
           node-version: '^24.22.3'
           package-manager-cache: false
 
-      - name: Validate release tag
-        id: version
+      - name: Validate release tag and product version
         shell: bash
         run: |
+          [[ "$CBMIX_RELEASE_TAG" =~ ^cbmix-v[0-9][0-9A-Za-z.+-]*$ ]] || {
+            echo "::error::Invalid release tag: $CBMIX_RELEASE_TAG"
+            exit 1
+          }
           version=$(node -p "require('./package.json').version")
           expected="cbmix-v$version"
-          if [[ "$GITHUB_REF_NAME" != "$expected" ]]; then
-            echo "::error::Tag '$GITHUB_REF_NAME' must match the repository version '$expected'."
+          if [[ "$CBMIX_RELEASE_TAG" != "$expected" ]]; then
+            echo "::error::Tag '$CBMIX_RELEASE_TAG' must match repository version '$expected'."
             exit 1
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare unsigned Windows packaging configuration
+        if: matrix.target == 'win-x64'
+        shell: bash
+        run: |
+          printf 'DSH_DESKTOP_APP_ID=com.deepseek.harness\n' > apps/desktop/.env.windows
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build unsigned Linux x64 AppImage
+      - name: Build native desktop installer
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: >-
-          pnpm --filter @deepseek-ai/dsh-desktop run package:linux:x64:local --
-          --build-version "$VERSION"
-
-      - name: Stage release asset and checksum
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
+          PACKAGE_SCRIPT: ${{ matrix.script }}
         shell: bash
         run: |
-          shopt -s nullglob
-          images=(apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*.AppImage)
-          if (( ${#images[@]} != 1 )); then
-            echo "::error::Expected exactly one AppImage, found ${#images[@]}"
-            printf '%s\n' "${images[@]}"
+          VERSION="${VERSION#cbmix-v}"
+          pnpm --filter @deepseek-ai/dsh-desktop run "$PACKAGE_SCRIPT" -- --build-version "$VERSION"
+
+      - name: Stage installer asset
+        env:
+          OUTPUT_GLOB: ${{ matrix.output-glob }}
+          ASSET_NAME: ${{ matrix.asset }}
+        shell: bash
+        run: |
+          matches=( $OUTPUT_GLOB )
+          if (( ${#matches[@]} != 1 )) || [[ ! -f "${matches[0]}" ]]; then
+            echo "::error::Expected one installer matching $OUTPUT_GLOB; found ${#matches[@]}"
+            printf '%s\n' "${matches[@]}"
             exit 1
           fi
           mkdir -p dist/cbmix-release
-          cp "${images[0]}" dist/cbmix-release/cbmix-linux-x86_64.AppImage
-          chmod 755 dist/cbmix-release/cbmix-linux-x86_64.AppImage
-          (cd dist/cbmix-release && sha256sum cbmix-linux-x86_64.AppImage > checksums.txt)
+          cp "${matches[0]}" "dist/cbmix-release/$ASSET_NAME"
+          if [[ "$RUNNER_OS" == Linux ]]; then chmod 755 "dist/cbmix-release/$ASSET_NAME"; fi
 
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: cbmix-${{ matrix.target }}
+          path: dist/cbmix-release/${{ matrix.asset }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish multi-platform release
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v7.0.1
+        with:
+          path: dist/cbmix-release
+          pattern: cbmix-*
+          merge-multiple: true
+
+      - name: Verify assets and create checksums
         shell: bash
         run: |
-          release_args=(--verify-tag --generate-notes --title "Cbmix $VERSION")
-          if [[ "$VERSION" == *-* ]]; then
-            release_args+=(--prerelease)
+          shopt -s nullglob
+          assets=(dist/cbmix-release/cbmix-*)
+          if (( ${#assets[@]} != 4 )); then
+            echo "::error::Expected 4 native desktop assets, found ${#assets[@]}"
+            printf '%s\n' "${assets[@]}"
+            exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" \
-            "dist/cbmix-release/cbmix-linux-x86_64.AppImage" \
-            "dist/cbmix-release/checksums.txt" \
-            "${release_args[@]}"
+          (cd dist/cbmix-release && sha256sum cbmix-* > checksums.txt)
+
+      - name: Publish or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ env.CBMIX_RELEASE_TAG }}
+        shell: bash
+        run: |
+          release_args=(--verify-tag --generate-notes --title "Cbmix ${VERSION#cbmix-v}")
+          if [[ "$VERSION" == *-* ]]; then release_args+=(--prerelease); fi
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" dist/cbmix-release/cbmix-* dist/cbmix-release/checksums.txt --clobber
+          else
+            gh release create "$VERSION" \
+              dist/cbmix-release/cbmix-* \
+              dist/cbmix-release/checksums.txt \
+              "${release_args[@]}"
+          fi

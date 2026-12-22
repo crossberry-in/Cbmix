@@ -7,16 +7,17 @@ readonly PNPM_VERSION='11.28.5'
 
 usage() {
   cat <<'EOF'
-Install Cbmix on supported Linux desktops, or install the browser-based Web UI
-from source on Android/Termux and other systems with a supported Node.js runtime.
+Install a native Cbmix Electron desktop package, or install the browser Web UI
+from source on Android/Termux and systems without a published desktop package.
 
 Usage:
   ./install.sh [--yes] [--mode auto|desktop|web] [--tag cbmix-vVERSION] [--prefix DIRECTORY]
 
-Mode auto installs the Linux x86_64 AppImage on a regular Linux desktop. On
-Termux/Android, other architectures, macOS, and shell environments without a
-matching desktop asset, it installs the Web UI from source instead. Web/source
-mode requires Node.js ^24.22.3 or >=26.13.1 and npm; it compiles on the device.
+Mode auto selects native assets on Linux x86_64, macOS arm64/x64, and Windows x64.
+Those Electron packages include their Node runtime, so a system Node.js install is
+not required. Windows downloads the verified .exe for you to launch. Termux/Android,
+Linux ARM, and unsupported platforms use the Web UI source mode, which requires
+Node.js ^24.22.3 or >=26.13.1 plus npm and builds on the device.
 
 By default the script asks before installing. --tag can select a prerelease.
 Set CBMIX_PREFIX to change the default install prefix.
@@ -38,6 +39,16 @@ EOF
 fail() {
   printf 'Cbmix installer: %s\n' "$*" >&2
   exit 1
+}
+
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    fail 'required command not found: sha256sum or shasum'
+  fi
 }
 
 mode=auto
@@ -83,15 +94,20 @@ esac
 os=$(uname -s)
 arch=$(uname -m)
 is_termux=false
+native_target=''
 if [[ -n "${TERMUX_VERSION:-}" || "${PREFIX:-}" == *com.termux* || -n "${ANDROID_ROOT:-}" ]]; then
   is_termux=true
 fi
+case "$os:$arch" in
+  Linux:x86_64|Linux:amd64)
+    [[ "$is_termux" == true ]] || native_target=linux-x86_64
+    ;;
+  Darwin:arm64|Darwin:aarch64) native_target=macos-arm64 ;;
+  Darwin:x86_64|Darwin:amd64) native_target=macos-x86_64 ;;
+  MINGW*:x86_64|MSYS*:x86_64|CYGWIN*:x86_64) native_target=windows-x86_64 ;;
+esac
 if [[ "$mode" == auto ]]; then
-  if [[ "$os" == Linux && "$arch" =~ ^(x86_64|amd64)$ && "$is_termux" != true ]]; then
-    mode=desktop
-  else
-    mode=web
-  fi
+  if [[ -n "$native_target" ]]; then mode=desktop; else mode=web; fi
 fi
 if [[ -z "$prefix" ]]; then
   if [[ "$is_termux" == true && -n "${PREFIX:-}" ]]; then
@@ -103,11 +119,22 @@ fi
 [[ "$prefix" == /* ]] || fail '--prefix must be an absolute path'
 
 if [[ "$mode" == desktop ]]; then
-  [[ "$os" == Linux && "$arch" =~ ^(x86_64|amd64)$ && "$is_termux" != true ]] \
-    || fail 'the native desktop installer currently provides a Linux x86_64 AppImage; use --mode web on this platform'
-  for command in curl sha256sum awk install mktemp; do
+  [[ -n "$native_target" ]] || fail 'no native Cbmix desktop package is published for this OS/architecture; use --mode web if a supported Node.js runtime is available'
+  for command in curl awk mktemp; do
     command -v "$command" >/dev/null 2>&1 || fail "required command not found: $command"
   done
+  if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
+    fail 'required command not found: sha256sum or shasum'
+  fi
+  case "$native_target" in
+    linux-x86_64) command -v install >/dev/null 2>&1 || fail 'required command not found: install' ;;
+    macos-*)
+      for command in hdiutil ditto open; do
+        command -v "$command" >/dev/null 2>&1 || fail "required macOS command not found: $command"
+      done
+      ;;
+    windows-x86_64) ;;
+  esac
 else
   for command in curl tar node npm; do
     command -v "$command" >/dev/null 2>&1 || {
@@ -132,7 +159,7 @@ if [[ "$yes" != true ]]; then
   if [[ "$mode" == web ]]; then
     printf 'Install the Cbmix browser UI from source under %s? This downloads and builds the project and may take a while. [y/N] ' "$prefix"
   else
-    printf 'Install the Cbmix Linux AppImage under %s? [y/N] ' "$prefix"
+    printf 'Install the native Cbmix %s desktop package under %s? Node.js is bundled; no system Node.js is needed. [y/N] ' "$native_target" "$prefix"
   fi
   [[ -r /dev/tty && -w /dev/tty ]] || fail 'no interactive terminal is available; review the command and rerun with --yes to proceed non-interactively'
   read -r answer </dev/tty
@@ -143,9 +170,15 @@ if [[ "$yes" != true ]]; then
 fi
 
 workdir=$(mktemp -d "${TMPDIR:-/tmp}/cbmix-install.XXXXXX")
-trap 'rm -rf "$workdir"' EXIT
+mounted_dmg=false
+mountpoint=''
+cleanup() {
+  if [[ "$mounted_dmg" == true ]]; then hdiutil detach -quiet "$mountpoint" >/dev/null 2>&1 || true; fi
+  rm -rf "$workdir"
+}
+trap cleanup EXIT
 release_json="$workdir/release.json"
-if [[ "$mode" == web && -z "$tag" ]]; then
+if [[ -z "$tag" ]]; then
   # A 404 is expected while the project has no stable release; suppress curl's expected error before fallback.
   if ! curl --fail --silent --location --retry 3 --connect-timeout 15 \
     --header 'Accept: application/vnd.github+json' \
@@ -170,7 +203,7 @@ if command -v node >/dev/null 2>&1; then
 elif command -v python3 >/dev/null 2>&1; then
   release_tag=$(python3 -c 'import json,sys; data=json.load(open(sys.argv[1], encoding="utf-8")); print((data[0] if isinstance(data, list) else data).get("tag_name", ""))' "$release_json")
 else
-  fail 'Node.js or python3 is required to read GitHub release metadata'
+  release_tag=$(awk -F '\"' '/^[[:space:]]*\"tag_name\"[[:space:]]*:/ { print $4; exit }' "$release_json")
 fi
 [[ "$release_tag" =~ ^cbmix-v[0-9][0-9A-Za-z.+-]*$ ]] || fail 'GitHub returned an unexpected release tag'
 if [[ -n "$tag" && "$release_tag" != "$tag" ]]; then
@@ -182,35 +215,75 @@ bin_dir="$prefix/bin"
 mkdir -p "$app_dir" "$bin_dir"
 
 if [[ "$mode" == desktop ]]; then
+  case "$native_target" in
+    linux-x86_64) desktop_asset='cbmix-linux-x86_64.AppImage' ;;
+    macos-arm64) desktop_asset='cbmix-macos-arm64.dmg' ;;
+    macos-x86_64) desktop_asset='cbmix-macos-x86_64.dmg' ;;
+    windows-x86_64) desktop_asset='cbmix-windows-x86_64.exe' ;;
+    *) fail "no native desktop asset configured for $native_target" ;;
+  esac
   release_base="https://github.com/$REPOSITORY/releases/download/$release_tag"
-  image="$workdir/$DESKTOP_ASSET"
+  image="$workdir/$desktop_asset"
   checksums="$workdir/checksums.txt"
   curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 \
-    "$release_base/$DESKTOP_ASSET" --output "$image" || fail "release $release_tag has no $DESKTOP_ASSET asset"
+    "$release_base/$desktop_asset" --output "$image" || fail "release $release_tag has no $desktop_asset asset"
   curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 \
     "$release_base/checksums.txt" --output "$checksums" || fail "release $release_tag has no checksum file"
 
-  expected=$(awk -v asset="$DESKTOP_ASSET" '$2 == asset { print $1; found++ } END { if (found != 1) exit 1 }' "$checksums") \
-    || fail "checksum file does not contain exactly one entry for $DESKTOP_ASSET"
+  expected=$(awk -v asset="$desktop_asset" '$2 == asset { print $1; found++ } END { if (found != 1) exit 1 }' "$checksums") \
+    || fail "checksum file does not contain exactly one entry for $desktop_asset"
   [[ "$expected" =~ ^[a-fA-F0-9]{64}$ ]] || fail 'release checksum is not a SHA-256 digest'
-  actual=$(sha256sum "$image" | awk '{print $1}')
+  actual=$(sha256_file "$image")
   [[ "${actual,,}" == "${expected,,}" ]] || fail 'SHA-256 verification failed; refusing to install the downloaded file'
 
-  app_path="$app_dir/cbmix.AppImage"
-  install -m 0755 "$image" "$app_path.tmp"
-  mv -f "$app_path.tmp" "$app_path"
-  printf -v quoted_app_path '%q' "$app_path"
-  launcher="$bin_dir/cbmix"
-  launcher_tmp=$(mktemp "$bin_dir/.cbmix.XXXXXX")
-  {
-    printf '#!/usr/bin/env bash\n'
-    printf 'exec %s "$@"\n' "$quoted_app_path"
-  } > "$launcher_tmp"
-  chmod 0755 "$launcher_tmp"
-  mv -f "$launcher_tmp" "$launcher"
-
-  printf 'Installed Cbmix %s desktop AppImage.\n' "${release_tag#cbmix-v}"
-  printf 'Run it with: %s\n' "$launcher"
+  case "$native_target" in
+    linux-x86_64)
+      app_path="$app_dir/cbmix.AppImage"
+      install -m 0755 "$image" "$app_path.tmp"
+      mv -f "$app_path.tmp" "$app_path"
+      printf -v quoted_app_path '%q' "$app_path"
+      launcher="$bin_dir/cbmix"
+      launcher_tmp=$(mktemp "$bin_dir/.cbmix.XXXXXX")
+      {
+        printf '#!/usr/bin/env bash\n'
+        printf 'exec %s "$@"\n' "$quoted_app_path"
+      } > "$launcher_tmp"
+      chmod 0755 "$launcher_tmp"
+      mv -f "$launcher_tmp" "$launcher"
+      printf 'Installed Cbmix %s Linux x86_64 AppImage.\n' "${release_tag#cbmix-v}"
+      printf 'Run it with: %s\n' "$launcher"
+      ;;
+    macos-*)
+      mountpoint="$workdir/dmg-mount"
+      mkdir -p "$mountpoint"
+      hdiutil attach -nobrowse -quiet -mountpoint "$mountpoint" "$image" || fail 'could not mount the Cbmix DMG'
+      mounted_dmg=true
+      apps=("$mountpoint"/*.app)
+      (( ${#apps[@]} == 1 )) || fail 'Cbmix DMG did not contain exactly one application bundle'
+      app_path="$HOME/Applications/Cbmix.app"
+      mkdir -p "$HOME/Applications"
+      ditto "${apps[0]}" "$app_path" || fail 'could not copy Cbmix into ~/Applications'
+      hdiutil detach -quiet "$mountpoint" || fail 'could not unmount the Cbmix DMG'
+      mounted_dmg=false
+      launcher="$bin_dir/cbmix"
+      launcher_tmp=$(mktemp "$bin_dir/.cbmix.XXXXXX")
+      printf '#!/usr/bin/env bash\nexec open -a %q --args "$@"\n' "$app_path" > "$launcher_tmp"
+      chmod 0755 "$launcher_tmp"
+      mv -f "$launcher_tmp" "$launcher"
+      printf 'Installed Cbmix %s in ~/Applications.\n' "${release_tag#cbmix-v}"
+      printf 'Run it with: %s\n' "$launcher"
+      printf 'This desktop build is unsigned; macOS may require right-click > Open on first launch.\n'
+      ;;
+    windows-x86_64)
+      installer="$app_dir/$desktop_asset"
+      cp "$image" "$installer"
+      installer_path=$installer
+      if command -v cygpath >/dev/null 2>&1; then installer_path=$(cygpath -w "$installer"); fi
+      printf 'Downloaded and checksum-verified Cbmix %s Windows installer.\n' "${release_tag#cbmix-v}"
+      printf 'Run the installer: %s\n' "$installer_path"
+      printf 'This installer is unsigned; Windows SmartScreen may display a warning.\n'
+      ;;
+  esac
 else
   final_source="$app_dir/versions/$release_tag"
   [[ ! -e "$final_source" ]] || fail "Cbmix $release_tag is already installed at $final_source; remove that version directory before reinstalling"
@@ -254,7 +327,9 @@ else
   printf 'This is the Web UI, not the native Electron desktop app.\n'
 fi
 
-case ":${PATH}:" in
-  *":$bin_dir:"*) ;;
-  *) printf 'Add %s to PATH, or run the printed launcher path directly.\n' "$bin_dir" ;;
-esac
+if [[ "$mode" == web || "$native_target" != windows-x86_64 ]]; then
+  case ":${PATH}:" in
+    *":$bin_dir:"*) ;;
+    *) printf 'Add %s to PATH, or run the printed launcher path directly.\n' "$bin_dir" ;;
+  esac
+fi
