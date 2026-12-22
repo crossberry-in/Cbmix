@@ -31,14 +31,6 @@ jobs:
             os: ubuntu-latest
             target: aarch64-unknown-linux-gnu
             ext: .tar.gz
-          - platform: macos-arm64
-            os: macos-latest
-            target: aarch64-apple-darwin
-            ext: .tar.gz
-          - platform: macos-x86_64
-            os: macos-latest
-            target: x86_64-apple-darwin
-            ext: .tar.gz
           - platform: windows-x86_64
             os: windows-latest
             target: x86_64-pc-windows-msvc
@@ -97,8 +89,48 @@ jobs:
             cbmix-*${{ matrix.ext }}
             sha256.txt
 
+  build-macos:
+    name: macos-universal
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      # One runner builds BOTH Apple targets (same SDK) — avoids flaky
+      # macos-arm64 runner scheduling.
+      - name: Build (arm64 + x86_64)
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+
+      - name: Package
+        run: |
+          for t in aarch64 x86_64; do
+            case "$t" in aarch64) platform="macos-arm64" ;; x86_64) platform="macos-x86_64" ;; esac
+            DIR="cbmix-${GITHUB_REF_NAME}-${platform}"
+            mkdir -p "$DIR"
+            cp "target/$t-apple-darwin/release/cbmix" "$DIR/"
+            cp README.md "$DIR/"
+            cp LICENSE "$DIR/" 2>/dev/null || true
+            tar -czf "$DIR.tar.gz" "$DIR"
+            shasum -a 256 "$DIR.tar.gz" >> sha256.txt
+          done
+
+      - name: Collect artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: |
+            cbmix-*.tar.gz
+            sha256.txt
+
   release:
-    needs: build
+    needs: [build, build-macos]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
