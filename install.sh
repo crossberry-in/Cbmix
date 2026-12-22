@@ -145,15 +145,26 @@ fi
 workdir=$(mktemp -d "${TMPDIR:-/tmp}/cbmix-install.XXXXXX")
 trap 'rm -rf "$workdir"' EXIT
 release_json="$workdir/release.json"
-curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 \
+if ! curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 \
   --header 'Accept: application/vnd.github+json' \
   --header 'X-GitHub-Api-Version: 2022-11-28' \
-  "$release_endpoint" --output "$release_json" || fail 'could not retrieve the GitHub release; check the tag and network connection'
+  "$release_endpoint" --output "$release_json"; then
+  if [[ "$mode" == web && -z "$tag" ]]; then
+    printf 'No stable release found; checking the newest published release, including prereleases.\n'
+    curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 \
+      --header 'Accept: application/vnd.github+json' \
+      --header 'X-GitHub-Api-Version: 2022-11-28' \
+      "https://api.github.com/repos/$REPOSITORY/releases?per_page=1" --output "$release_json" \
+      || fail 'could not retrieve a published release; check the network connection'
+  else
+    fail 'could not retrieve the GitHub release; check the tag and network connection'
+  fi
+fi
 
 if command -v node >/dev/null 2>&1; then
-  release_tag=$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).tag_name)' "$release_json")
+  release_tag=$(node -e 'const data = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(Array.isArray(data) ? data[0]?.tag_name ?? "" : data.tag_name ?? "")' "$release_json")
 elif command -v python3 >/dev/null 2>&1; then
-  release_tag=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["tag_name"])' "$release_json")
+  release_tag=$(python3 -c 'import json,sys; data=json.load(open(sys.argv[1], encoding="utf-8")); print((data[0] if isinstance(data, list) else data).get("tag_name", ""))' "$release_json")
 else
   fail 'Node.js or python3 is required to read GitHub release metadata'
 fi

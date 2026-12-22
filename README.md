@@ -27,7 +27,7 @@ curl -fsSL https://raw.githubusercontent.com/crossberry-in/Cbmix/main/install.sh
 cbmix-web --no-open
 ```
 
-Open `http://127.0.0.1:3080` in the device browser. If the latest stable release is not suitable, pass a release tag to a downloaded script, for example `./install.sh --mode web --tag cbmix-vVERSION`.
+Open `http://127.0.0.1:3080` in the device browser. Web mode uses the latest stable release when available and falls back to the newest published prerelease if there is no stable release yet. To pin a version, pass a release tag to a downloaded script, for example `./install.sh --mode web --tag cbmix-vVERSION`.
 
 The installer asks before making changes. Linux AppImage downloads are SHA-256 verified and installed without `sudo`; source installs compile from the selected GitHub release tag. Releases are built by GitHub Actions from matching `cbmix-v*` version tags. The native desktop build currently targets Linux x86_64; other desktop binaries are not implied by source/Web mode.
 

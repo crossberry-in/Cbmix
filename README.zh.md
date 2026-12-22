@@ -27,7 +27,7 @@ curl -fsSL https://raw.githubusercontent.com/crossberry-in/Cbmix/main/install.sh
 cbmix-web --no-open
 ```
 
-然后在设备浏览器中打开 `http://127.0.0.1:3080`。若需指定版本（包括预发布版），下载脚本后运行，例如 `./install.sh --mode web --tag cbmix-v版本号`。
+然后在设备浏览器中打开 `http://127.0.0.1:3080`。Web 模式优先使用最新稳定版；若尚无稳定版，则回退到最新已发布的预发布版。如需固定版本（包括预发布版），下载脚本后运行，例如 `./install.sh --mode web --tag cbmix-v版本号`。
 
 安装脚本会先征求确认。Linux AppImage 下载会先校验 SHA-256，并且无需 `sudo`；源码安装则从所选 GitHub release tag 编译。GitHub Actions 会在推送匹配 `cbmix-v*` 的版本 tag 后构建 release。目前原生桌面构建仅面向 Linux x86_64；Web 源码模式不代表其他系统已有原生桌面安装包。
 
