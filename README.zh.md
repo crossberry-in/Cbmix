@@ -14,15 +14,22 @@ pnpm start:web
 
 Web 界面默认在 `http://127.0.0.1:3080` 启动。界面打开后，可在“模型”设置中选择并配置提供方。
 
-## 在 Linux 安装
+## 安装
 
-Linux x86_64 用户可以无需 `sudo` 安装最新稳定版 AppImage：
+Linux x86_64 桌面版使用原生 AppImage。在 Android/Termux、Linux ARM、macOS 及没有匹配原生安装包的平台上，安装脚本会改为从源码安装浏览器版 Web UI。源码模式需要 Node.js `^24.22.3` 或 `>=26.13.1`、npm、网络连接，以及足够的内存和存储空间来构建工作区；它不是 Electron 桌面应用，某些平台可能受原生依赖限制。
+
+Termux 用户先安装 Node.js，再运行安装脚本：
 
 ```sh
+pkg update && pkg install nodejs-lts
+node --version
 curl -fsSL https://raw.githubusercontent.com/crossberry-in/Cbmix/main/install.sh | bash
+cbmix-web --no-open
 ```
 
-安装脚本会先征求确认、校验 release 的 SHA-256，并将程序安装到 `~/.local`。如需安装指定版本（包括预发布版），先下载脚本，再运行 `./install.sh --tag cbmix-v版本号`。GitHub Actions 会在推送匹配 `cbmix-v*` 的版本 tag 后构建 release。
+然后在设备浏览器中打开 `http://127.0.0.1:3080`。若需指定版本（包括预发布版），下载脚本后运行，例如 `./install.sh --mode web --tag cbmix-v版本号`。
+
+安装脚本会先征求确认。Linux AppImage 下载会先校验 SHA-256，并且无需 `sudo`；源码安装则从所选 GitHub release tag 编译。GitHub Actions 会在推送匹配 `cbmix-v*` 的版本 tag 后构建 release。目前原生桌面构建仅面向 Linux x86_64；Web 源码模式不代表其他系统已有原生桌面安装包。
 
 ## 上游与许可证
 
