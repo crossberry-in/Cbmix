@@ -83,6 +83,11 @@ async fn static_handler(axum::extract::Path(path): axum::extract::Path<String>) 
     serve_static(&route)
 }
 
+/// Fallback for routes without path params (e.g. /js/*.js).
+async fn static_fallback(uri: axum::http::Uri) -> axum::response::Response {
+    serve_static(uri.path())
+}
+
 use axum::response::IntoResponse;
 
 /* --------------------------------- auth ----------------------------------- */
@@ -163,8 +168,8 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/assets/logo.svg", get(|| async { serve_static("/assets/logo.svg") }))
         .merge(api);
 
-    // any other path (e.g. /index.html) falls through to the static table
-    app.fallback(get(static_handler))
+    // any other path (e.g. /js/app.js) falls through to the static table
+    app.fallback(get(static_fallback))
 }
 
 /* --------------------------------- main ----------------------------------- */
