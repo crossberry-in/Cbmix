@@ -14,15 +14,22 @@ pnpm start:web
 
 The web UI starts at `http://127.0.0.1:3080` by default. You can select and configure a provider in the Models settings after it opens.
 
-## Install on Linux
+## Install
 
-Linux x86_64 users can install the latest stable AppImage without `sudo`:
+On Linux x86_64 desktops, the installer uses the native AppImage. On Android/Termux, Linux ARM, macOS, and other systems without a matching native release asset, it installs the browser Web UI from source instead. Source mode requires Node.js `^24.22.3` or `>=26.13.1`, npm, internet access, and enough memory/storage to build the workspace; it is not the Electron desktop app, and platform-specific native dependencies may limit some systems.
+
+For Termux, install Node.js first, then run the installer:
 
 ```sh
+pkg update && pkg install nodejs-lts
+node --version
 curl -fsSL https://raw.githubusercontent.com/crossberry-in/Cbmix/main/install.sh | bash
+cbmix-web --no-open
 ```
 
-The installer asks before making changes, verifies the release SHA-256 checksum, and installs under `~/.local`. To install a specific release (including a prerelease), use `./install.sh --tag cbmix-vVERSION` after downloading the script. Releases are built by GitHub Actions from matching `cbmix-v*` version tags.
+Open `http://127.0.0.1:3080` in the device browser. If the latest stable release is not suitable, pass a release tag to a downloaded script, for example `./install.sh --mode web --tag cbmix-vVERSION`.
+
+The installer asks before making changes. Linux AppImage downloads are SHA-256 verified and installed without `sudo`; source installs compile from the selected GitHub release tag. Releases are built by GitHub Actions from matching `cbmix-v*` version tags. The native desktop build currently targets Linux x86_64; other desktop binaries are not implied by source/Web mode.
 
 ## Upstream and licenses
 
