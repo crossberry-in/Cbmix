@@ -145,20 +145,24 @@ fi
 workdir=$(mktemp -d "${TMPDIR:-/tmp}/cbmix-install.XXXXXX")
 trap 'rm -rf "$workdir"' EXIT
 release_json="$workdir/release.json"
-if ! curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 \
-  --header 'Accept: application/vnd.github+json' \
-  --header 'X-GitHub-Api-Version: 2022-11-28' \
-  "$release_endpoint" --output "$release_json"; then
-  if [[ "$mode" == web && -z "$tag" ]]; then
+if [[ "$mode" == web && -z "$tag" ]]; then
+  # A 404 is expected while the project has no stable release; suppress curl's expected error before fallback.
+  if ! curl --fail --silent --location --retry 3 --connect-timeout 15 \
+    --header 'Accept: application/vnd.github+json' \
+    --header 'X-GitHub-Api-Version: 2022-11-28' \
+    "$release_endpoint" --output "$release_json"; then
     printf 'No stable release found; checking the newest published release, including prereleases.\n'
     curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 \
       --header 'Accept: application/vnd.github+json' \
       --header 'X-GitHub-Api-Version: 2022-11-28' \
       "https://api.github.com/repos/$REPOSITORY/releases?per_page=1" --output "$release_json" \
       || fail 'could not retrieve a published release; check the network connection'
-  else
-    fail 'could not retrieve the GitHub release; check the tag and network connection'
   fi
+else
+  curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 \
+    --header 'Accept: application/vnd.github+json' \
+    --header 'X-GitHub-Api-Version: 2022-11-28' \
+    "$release_endpoint" --output "$release_json" || fail 'could not retrieve the GitHub release; check the tag and network connection'
 fi
 
 if command -v node >/dev/null 2>&1; then
