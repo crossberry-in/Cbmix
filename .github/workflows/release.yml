@@ -59,7 +59,12 @@ jobs:
       - name: Build
         run: cargo build --release --target ${{ matrix.target }}
         env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu
+          # linux-aarch64 cross build: linker + C toolchain for the `cc` crate
+          # (ring/rustls). Unused keys are ignored by other targets.
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_AR: aarch64-linux-gnu-ar
+          CC_AARCH64_UNKNOWN_LINUX_GNU: aarch64-linux-gnu-gcc
+          AR_AARCH64_UNKNOWN_LINUX_GNU: aarch64-linux-gnu-ar
 
       - name: Package (unix)
         if: runner.os != 'Windows'
