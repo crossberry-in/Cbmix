@@ -89,8 +89,12 @@ jobs:
             cbmix-*${{ matrix.ext }}
             sha256.txt
 
+  # macOS builds both Apple targets on one Intel runner; runner capacity can
+  # queue this job for a long time, so it runs AFTER the release has published
+  # and attaches its assets to the existing release instead of blocking it.
   build-macos:
     name: macos-universal
+    needs: [release]
     runs-on: macos-13
     timeout-minutes: 90
     steps:
@@ -118,19 +122,21 @@ jobs:
             cp README.md "$DIR/"
             cp LICENSE "$DIR/" 2>/dev/null || true
             tar -czf "$DIR.tar.gz" "$DIR"
-            shasum -a 256 "$DIR.tar.gz" >> sha256.txt
+            shasum -a 256 "$DIR.tar.gz" >> sha256-macos.txt
           done
 
-      - name: Collect artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-macos
-          path: |
-            cbmix-*.tar.gz
-            sha256.txt
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern 'checksums-sha256.txt' --output /tmp/checksums-sha256.txt 2>/dev/null || touch /tmp/checksums-sha256.txt
+          cat sha256-macos.txt >> /tmp/checksums-sha256.txt
+          sort -u -o /tmp/checksums-sha256.txt /tmp/checksums-sha256.txt
+          gh release upload "$GITHUB_REF_NAME" cbmix-*.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$GITHUB_REF_NAME" /tmp/checksums-sha256.txt --clobber --repo "$GITHUB_REPOSITORY"
 
   release:
-    needs: [build, build-macos]
+    needs: [build]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
