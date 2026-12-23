@@ -99,7 +99,10 @@ trap 'rm -rf "$TMP"' EXIT
 TAG="$VERSION"
 if [ -z "$TAG" ]; then
   step "Resolving latest cbmix release"
-  TAG="$(curl -fsSLI -o /dev/null "https://github.com/$REPO/releases/latest" | tr -d '\r' | grep -i '^location:' | sed 's#.*/tag/##' | tr -d '\n')"
+  # -D - dumps headers to stdout; -o /dev/null discards the body. A plain
+  # `-I -o /dev/null` redirects the HEAD headers into /dev/null too, which
+  # silently broke this step and left the API fallback doing all the work.
+  TAG="$(curl -fsSL -D - -o /dev/null "https://github.com/$REPO/releases/latest" 2>/dev/null | tr -d '\r' | sed -n 's#^[Ll]ocation: .*/tag/##p' | tail -n 1 | tr -d '\n')"
   if [ -z "$TAG" ]; then
     TAG="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null | grep '"tag_name"' | sed 's/.*: "\([^"]*\)".*/\1/')"
   fi
