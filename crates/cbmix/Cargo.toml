@@ -1,10 +1,10 @@
 [package]
-name = "cbmix-server"
+name = "cbmix"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Cbmix web server: HTTP API, SSE stream and the embedded red/white/black UI"
+description = "Cbmix: provider-flexible AI agent workspace (HTTP API, SSE stream, embedded red/white/black UI)"
 
 [[bin]]
 name = "cbmix"

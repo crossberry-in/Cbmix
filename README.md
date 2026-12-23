@@ -147,7 +147,7 @@ cargo run -- --no-token    # run from source
 mozhi test packages/cbmix-agent/tests/   # package tests
 ```
 
-Layout: `crates/cbmix-core` (engine), `crates/cbmix-server` (HTTP + embedded
+Layout: `crates/cbmix-core` (engine), `crates/cbmix` (HTTP + embedded
 UI), `ui/` (vanilla JS/CSS), `packages/` (Mozhi pkgs).
 
 ## License

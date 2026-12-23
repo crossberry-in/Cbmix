@@ -2,7 +2,7 @@
 resolver = "2"
 members = [
     "crates/cbmix-core",
-    "crates/cbmix-server",
+    "crates/cbmix",
 ]
 
 [workspace.package]
