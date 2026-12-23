@@ -128,7 +128,7 @@ if [ "$HAS_ASSET" = 1 ]; then
       ;;
     *)
       step "Downloading $ASSET"
-      curl -fSL --retry 3 -o "$TMP/$ASSET" "$BASE/$ASSET" || die "download failed: $BASE/$ASSET"
+      curl -fsSL --retry 3 -o "$TMP/$ASSET" "$BASE/$ASSET" || die "download failed: $BASE/$ASSET"
       ;;
   esac
 
@@ -227,4 +227,7 @@ ${C_BOLD}cbmix is ready.${C_OFF}
   Default address: http://127.0.0.1:3080
 
   Options: cbmix --host 0.0.0.0 --port 3080 | --no-token | --workspace DIR
+
+  If "cbmix" is not found in a new terminal, add it to PATH:
+    export PATH="$INSTALL_DIR:$PATH"
 EOF
