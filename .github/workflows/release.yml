@@ -58,6 +58,10 @@ jobs:
           CC_AARCH64_UNKNOWN_LINUX_GNU: aarch64-linux-gnu-gcc
           AR_AARCH64_UNKNOWN_LINUX_GNU: aarch64-linux-gnu-ar
 
+      # NOTE: build jobs do NOT write checksum files. Artifacts from different
+      # jobs used to carry same-named sha256.txt files and merge-multiple kept
+      # only one of them — checksums-sha256.txt was silently incomplete.
+      # The release job below generates checksums from the actual assets.
       - name: Package (unix)
         if: runner.os != 'Windows'
         run: |
@@ -67,7 +71,6 @@ jobs:
           cp README.md "$DIR/"
           cp LICENSE "$DIR/" 2>/dev/null || true
           tar -czf "cbmix-${GITHUB_REF_NAME}-${{ matrix.platform }}.tar.gz" "$DIR"
-          shasum -a 256 "cbmix-${GITHUB_REF_NAME}-${{ matrix.platform }}.tar.gz" >> sha256.txt
 
       - name: Package (windows)
         if: runner.os == 'Windows'
@@ -79,15 +82,12 @@ jobs:
           Copy-Item "target/${{ matrix.target }}/release/cbmix.exe" $dir
           Copy-Item README.md $dir
           Compress-Archive -Path $dir -DestinationPath "cbmix-$tag-${{ matrix.platform }}.zip"
-          (Get-FileHash "cbmix-$tag-${{ matrix.platform }}.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  cbmix-$tag-${{ matrix.platform }}.zip" }) | Out-File -Append -Encoding ascii sha256.txt
 
       - name: Collect artifacts
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.platform }}
-          path: |
-            cbmix-*${{ matrix.ext }}
-            sha256.txt
+          path: cbmix-*${{ matrix.ext }}
 
   # macOS builds both Apple targets on one Intel runner; runner capacity can
   # queue this job for a long time, so it runs AFTER the release has published
@@ -122,18 +122,19 @@ jobs:
             cp README.md "$DIR/"
             cp LICENSE "$DIR/" 2>/dev/null || true
             tar -czf "$DIR.tar.gz" "$DIR"
-            shasum -a 256 "$DIR.tar.gz" >> sha256-macos.txt
           done
 
       - name: Attach to release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern 'checksums-sha256.txt' --output /tmp/checksums-sha256.txt 2>/dev/null || touch /tmp/checksums-sha256.txt
-          cat sha256-macos.txt >> /tmp/checksums-sha256.txt
-          sort -u -o /tmp/checksums-sha256.txt /tmp/checksums-sha256.txt
           gh release upload "$GITHUB_REF_NAME" cbmix-*.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
-          gh release upload "$GITHUB_REF_NAME" /tmp/checksums-sha256.txt --clobber --repo "$GITHUB_REPOSITORY"
+          # Regenerate checksums from ALL release assets (not just the macOS
+          # ones) so checksums-sha256.txt always matches what is published.
+          mkdir -p /tmp/assets && cd /tmp/assets
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern 'cbmix-*' --clobber
+          sha256sum cbmix-* > checksums-sha256.txt
+          gh release upload "$GITHUB_REF_NAME" checksums-sha256.txt --clobber --repo "$GITHUB_REPOSITORY"
 
   release:
     needs: [build]
@@ -146,11 +147,13 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: Merge checksums
+      # Hash the actual files that are about to be published — the checksum
+      # file can never drift from the assets this way.
+      - name: Generate checksums from the actual assets
         run: |
           cd dist
-          cat sha256.txt 2>/dev/null | sort -u > checksums-sha256.txt || true
-          rm -f sha256.txt
+          sha256sum cbmix-*.tar.gz cbmix-*.zip > checksums-sha256.txt
+          cat checksums-sha256.txt
 
       - name: Create release
         uses: softprops/action-gh-release@v2

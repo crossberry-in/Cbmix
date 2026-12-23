@@ -23,14 +23,17 @@ REPO="${CBMIX_REPO:-crossberry-in/Cbmix}"
 MOZHI_INSTALLER="${MOZHI_INSTALLER:-https://raw.githubusercontent.com/crossberry-in/mz-docs/main/install.sh}"
 
 # ---- output helpers (plain when piped) --------------------------------------
+# Portable ANSI colors: no $'...' (bash-only) — plain sh/dash-safe.
 if [ -t 1 ]; then
-  C_RED=$'\033[31m'; C_GREEN=$'\033[32m'; C_BOLD=$'\033[1m'; C_OFF=$'\033[0m'
+  ESC="$(printf '\033')"
+  C_RED="${ESC}[31m"; C_GREEN="${ESC}[32m"; C_YELLOW="${ESC}[33m"
+  C_BOLD="${ESC}[1m"; C_OFF="${ESC}[0m"
 else
-  C_RED=""; C_GREEN=""; C_BOLD=""; C_OFF=""
+  C_RED=""; C_GREEN=""; C_YELLOW=""; C_BOLD=""; C_OFF=""
 fi
 step() { printf '%s\n' "${C_BOLD}==>${C_OFF} $*"; }
 ok()   { printf '%s\n' "${C_GREEN} ok${C_OFF} $*"; }
-warn() { printf '%s\n' "${C_YELLOW:-}${C_BOLD} !!${C_OFF} $*"; }
+warn() { printf '%s\n' "${C_YELLOW} !!${C_OFF} $*"; }
 die()  { printf '%s\n' "${C_RED}error${C_OFF} $*" >&2; exit 1; }
 
 # ---- flags ------------------------------------------------------------------
@@ -128,13 +131,28 @@ if [ "$HAS_ASSET" = 1 ]; then
 
   step "Verifying checksum"
   SUMS="$TMP/checksums-sha256.txt"
-  if [ -f "$SUMS" ] || curl -fsSL -o "$SUMS" "$BASE/checksums-sha256.txt"; then
+  if [ ! -f "$SUMS" ]; then
+    curl -fsSL -o "$SUMS" "$BASE/checksums-sha256.txt" || true
+  fi
+  if [ -s "$SUMS" ]; then
+    # Verify OUR asset explicitly: a missing entry is a broken release and
+    # must not silently pass (sha256sum -c would just fail confusingly).
+    EXPECTED="$(awk -v a="$ASSET" '$2==a || $2=="*"a {print $1; exit}' "$SUMS")"
+    if [ -z "$EXPECTED" ]; then
+      die "checksums-sha256.txt does not list $ASSET — release assets incomplete; retry later or pin: install.sh --version vX.Y.Z"
+    fi
     if command -v sha256sum >/dev/null 2>&1; then
-      (cd "$TMP" && sha256sum -c --ignore-missing "$SUMS" >/dev/null 2>&1) || die "checksum mismatch for $ASSET"
+      ACTUAL="$(sha256sum "$TMP/$ASSET" | awk '{print $1}')"
     elif command -v shasum >/dev/null 2>&1; then
-      (cd "$TMP" && shasum -a 256 -c --ignore-missing "$SUMS" >/dev/null 2>&1) || die "checksum mismatch for $ASSET"
+      ACTUAL="$(shasum -a 256 "$TMP/$ASSET" | awk '{print $1}')"
+    elif command -v sha256 >/dev/null 2>&1; then
+      ACTUAL="$(sha256 -q "$TMP/$ASSET" 2>/dev/null || sha256 -r "$TMP/$ASSET" | awk '{print $1}')"
     else
       warn "no sha256 tool found; skipping checksum verification"
+      ACTUAL="$EXPECTED"
+    fi
+    if [ "$ACTUAL" != "$EXPECTED" ]; then
+      die "checksum mismatch for $ASSET (expected $EXPECTED, got $ACTUAL)"
     fi
   else
     warn "no checksums-sha256.txt in the release; skipping verification"
